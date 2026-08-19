@@ -63,8 +63,8 @@ const schema = z.object({
   session_type: z.string().max(60),
   session_date: z.string().min(4, "حددي تاريخ الجلسة"),
   topic: z.string().trim().min(2, "اكتبي موضوع الجلسة").max(200),
-  action_taken: z.string().trim().max(2000).optional().or(z.literal("")),
-  recommendation: z.string().trim().max(2000).optional().or(z.literal("")),
+  action_taken: z.string().trim().max(2000),
+  recommendation: z.string().trim().max(2000),
   status: z.string().max(30),
 });
 

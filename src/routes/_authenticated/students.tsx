@@ -60,14 +60,14 @@ type Student = {
 
 const schema = z.object({
   full_name: z.string().trim().min(3, "اكتبي اسم الطالبة كاملًا").max(120),
-  national_id: z.string().trim().max(20).optional().or(z.literal("")),
+  national_id: z.string().trim().max(20),
   grade: z.string().trim().max(60),
   classroom: z.string().trim().max(30),
-  phone: z.string().trim().max(20).optional().or(z.literal("")),
-  guardian_name: z.string().trim().max(120).optional().or(z.literal("")),
-  guardian_phone: z.string().trim().max(20).optional().or(z.literal("")),
+  phone: z.string().trim().max(20),
+  guardian_name: z.string().trim().max(120),
+  guardian_phone: z.string().trim().max(20),
   status: z.string().trim().max(30),
-  notes: z.string().trim().max(2000).optional().or(z.literal("")),
+  notes: z.string().trim().max(2000),
 });
 
 const STATUSES = ["نشطة", "تحت المتابعة", "حالة خاصة", "منقولة"];

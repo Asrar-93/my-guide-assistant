@@ -62,9 +62,9 @@ const schema = z.object({
   program_type: z.string().max(60),
   target_group: z.string().trim().max(120),
   program_date: z.string().min(4, "حددي تاريخ البرنامج"),
-  location: z.string().trim().max(120).optional().or(z.literal("")),
+  location: z.string().trim().max(120),
   beneficiaries: z.coerce.number().int().min(0).max(100000),
-  goals: z.string().trim().max(2000).optional().or(z.literal("")),
+  goals: z.string().trim().max(2000),
   status: z.string().max(30),
 });
 
