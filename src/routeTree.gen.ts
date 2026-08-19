@@ -17,6 +17,7 @@ import { Route as AuthenticatedProgramsRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedSessionsRouteImport } from './routes/_authenticated/sessions'
 import { Route as AuthenticatedStudentsRouteImport } from './routes/_authenticated/students'
 import { Route as AuthenticatedFormsIndexRouteImport } from './routes/_authenticated/forms/index'
+import { Route as AuthenticatedFormsSlugRouteImport } from './routes/_authenticated/forms/$slug'
 import { Route as AuthenticatedStudentsStudentIdRouteImport } from './routes/_authenticated/students.$studentId'
 
 const IndexRoute = IndexRouteImport.update({
@@ -58,6 +59,11 @@ const AuthenticatedFormsIndexRoute = AuthenticatedFormsIndexRouteImport.update({
   path: '/forms/',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedFormsSlugRoute = AuthenticatedFormsSlugRouteImport.update({
+  id: '/forms/$slug',
+  path: '/forms/$slug',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedStudentsStudentIdRoute =
   AuthenticatedStudentsStudentIdRouteImport.update({
     id: '/$studentId',
@@ -72,6 +78,7 @@ export interface FileRoutesByFullPath {
   '/programs': typeof AuthenticatedProgramsRoute
   '/sessions': typeof AuthenticatedSessionsRoute
   '/students': typeof AuthenticatedStudentsRouteWithChildren
+  '/forms/$slug': typeof AuthenticatedFormsSlugRoute
   '/students/$studentId': typeof AuthenticatedStudentsStudentIdRoute
   '/forms/': typeof AuthenticatedFormsIndexRoute
 }
@@ -82,6 +89,7 @@ export interface FileRoutesByTo {
   '/programs': typeof AuthenticatedProgramsRoute
   '/sessions': typeof AuthenticatedSessionsRoute
   '/students': typeof AuthenticatedStudentsRouteWithChildren
+  '/forms/$slug': typeof AuthenticatedFormsSlugRoute
   '/students/$studentId': typeof AuthenticatedStudentsStudentIdRoute
   '/forms': typeof AuthenticatedFormsIndexRoute
 }
@@ -94,6 +102,7 @@ export interface FileRoutesById {
   '/_authenticated/programs': typeof AuthenticatedProgramsRoute
   '/_authenticated/sessions': typeof AuthenticatedSessionsRoute
   '/_authenticated/students': typeof AuthenticatedStudentsRouteWithChildren
+  '/_authenticated/forms/$slug': typeof AuthenticatedFormsSlugRoute
   '/_authenticated/students/$studentId': typeof AuthenticatedStudentsStudentIdRoute
   '/_authenticated/forms/': typeof AuthenticatedFormsIndexRoute
 }
@@ -106,6 +115,7 @@ export interface FileRouteTypes {
     | '/programs'
     | '/sessions'
     | '/students'
+    | '/forms/$slug'
     | '/students/$studentId'
     | '/forms/'
   fileRoutesByTo: FileRoutesByTo
@@ -116,6 +126,7 @@ export interface FileRouteTypes {
     | '/programs'
     | '/sessions'
     | '/students'
+    | '/forms/$slug'
     | '/students/$studentId'
     | '/forms'
   id:
@@ -127,6 +138,7 @@ export interface FileRouteTypes {
     | '/_authenticated/programs'
     | '/_authenticated/sessions'
     | '/_authenticated/students'
+    | '/_authenticated/forms/$slug'
     | '/_authenticated/students/$studentId'
     | '/_authenticated/forms/'
   fileRoutesById: FileRoutesById
@@ -195,6 +207,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedFormsIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/forms/$slug': {
+      id: '/_authenticated/forms/$slug'
+      path: '/forms/$slug'
+      fullPath: '/forms/$slug'
+      preLoaderRoute: typeof AuthenticatedFormsSlugRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/students/$studentId': {
       id: '/_authenticated/students/$studentId'
       path: '/$studentId'
@@ -223,6 +242,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedProgramsRoute: typeof AuthenticatedProgramsRoute
   AuthenticatedSessionsRoute: typeof AuthenticatedSessionsRoute
   AuthenticatedStudentsRoute: typeof AuthenticatedStudentsRouteWithChildren
+  AuthenticatedFormsSlugRoute: typeof AuthenticatedFormsSlugRoute
   AuthenticatedFormsIndexRoute: typeof AuthenticatedFormsIndexRoute
 }
 
@@ -231,6 +251,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedProgramsRoute: AuthenticatedProgramsRoute,
   AuthenticatedSessionsRoute: AuthenticatedSessionsRoute,
   AuthenticatedStudentsRoute: AuthenticatedStudentsRouteWithChildren,
+  AuthenticatedFormsSlugRoute: AuthenticatedFormsSlugRoute,
   AuthenticatedFormsIndexRoute: AuthenticatedFormsIndexRoute,
 }
 
