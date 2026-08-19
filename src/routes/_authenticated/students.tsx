@@ -316,8 +316,8 @@ function Field({
 }: {
   label: string;
   name: string;
-  defaultValue?: string;
-  required?: boolean;
+  defaultValue?: string | undefined;
+  required?: boolean | undefined;
 }) {
   return (
     <div className="space-y-2">

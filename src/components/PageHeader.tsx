@@ -6,8 +6,8 @@ export function PageHeader({
   action,
 }: {
   title: string;
-  subtitle?: string;
-  action?: ReactNode;
+  subtitle?: string | undefined;
+  action?: ReactNode | undefined;
 }) {
   return (
     <div className="mb-8 flex flex-wrap items-end justify-between gap-4 rounded-3xl bg-card p-6 shadow-soft">
@@ -20,7 +20,7 @@ export function PageHeader({
   );
 }
 
-export function EmptyState({ title, text }: { title: string; text?: string }) {
+export function EmptyState({ title, text }: { title: string; text?: string | undefined }) {
   return (
     <div className="rounded-3xl border border-dashed bg-card/60 p-14 text-center">
       <p className="text-base font-bold text-foreground">{title}</p>
