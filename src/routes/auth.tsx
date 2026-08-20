@@ -205,11 +205,11 @@ function AuthPage() {
               <form onSubmit={handleSignUp} className="space-y-5">
                 <div className="space-y-2">
                   <Label htmlFor="su-name">الاسم الكامل</Label>
-                  <Input id="su-name" name="fullName" placeholder="مثال: أسرار جوهني" />
+                  <Input id="su-name" name="fullName" />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="su-school">اسم المدرسة</Label>
-                  <Input id="su-school" name="schoolName" placeholder="مثال: الثانوية الأولى" />
+                  <Input id="su-school" name="schoolName" />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="su-email">البريد الإلكتروني</Label>
