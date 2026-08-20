@@ -45,6 +45,7 @@ function AuthPage() {
   const router = useRouter();
   const { session, loading } = useSession();
   const [busy, setBusy] = useState(false);
+  const [pendingEmail, setPendingEmail] = useState<string | null>(null);
   const target = safeRedirect(search.redirect);
 
   useEffect(() => {
@@ -87,7 +88,7 @@ function AuthPage() {
       return;
     }
     setBusy(true);
-    const { error } = await supabase.auth.signUp({
+    const { data, error } = await supabase.auth.signUp({
       email: parsed.data.email,
       password: parsed.data.password,
       options: {
@@ -100,16 +101,29 @@ function AuthPage() {
     });
     setBusy(false);
     if (error) {
+      const m = error.message.toLowerCase();
       toast.error(
-        error.message.includes("already registered")
+        m.includes("already registered") || m.includes("already been registered")
           ? "هذا البريد مسجّل مسبقًا"
-          : "تعذّر إنشاء الحساب، حاولي مرة أخرى",
+          : m.includes("weak") || m.includes("pwned")
+            ? "كلمة المرور ضعيفة أو مسربة سابقًا — اختاري كلمة مرور أقوى (أحرف وأرقام ورموز)"
+            : m.includes("invalid") && m.includes("email")
+              ? "البريد الإلكتروني غير مقبول، جرّبي بريدًا آخر"
+              : m.includes("rate")
+                ? "محاولات كثيرة، انتظري قليلًا ثم أعيدي المحاولة"
+                : `تعذّر إنشاء الحساب: ${error.message}`,
       );
+      return;
+    }
+    if (!data.session) {
+      setPendingEmail(parsed.data.email);
+      toast.success("تم إنشاء الحساب — تحقّقي من بريدك لتأكيد الحساب");
       return;
     }
     toast.success("تم إنشاء الحساب بنجاح");
     void router.navigate({ to: target, replace: true });
   }
+
 
   async function handleGoogle() {
     setBusy(true);
@@ -153,6 +167,13 @@ function AuthPage() {
             <HeartHandshake className="mx-auto size-10 text-primary" />
             <h1 className="mt-3 text-3xl font-extrabold">سَند</h1>
           </div>
+
+          {pendingEmail && (
+            <div className="mb-6 rounded-2xl border border-primary/30 bg-primary/5 p-4 text-sm">
+              أرسلنا رسالة تأكيد إلى <strong>{pendingEmail}</strong>. افتحي الرابط في بريدك ثم
+              سجّلي الدخول.
+            </div>
+          )}
 
           <Tabs defaultValue={search.mode === "signup" ? "signup" : "signin"}>
             <TabsList className="grid w-full grid-cols-2 rounded-full">
