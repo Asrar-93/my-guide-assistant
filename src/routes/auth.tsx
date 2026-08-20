@@ -45,6 +45,7 @@ function AuthPage() {
   const router = useRouter();
   const { session, loading } = useSession();
   const [busy, setBusy] = useState(false);
+  const [pendingEmail, setPendingEmail] = useState<string | null>(null);
   const target = safeRedirect(search.redirect);
 
   useEffect(() => {
