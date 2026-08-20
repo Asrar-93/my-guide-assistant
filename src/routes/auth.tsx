@@ -168,6 +168,13 @@ function AuthPage() {
             <h1 className="mt-3 text-3xl font-extrabold">سَند</h1>
           </div>
 
+          {pendingEmail && (
+            <div className="mb-6 rounded-2xl border border-primary/30 bg-primary/5 p-4 text-sm">
+              أرسلنا رسالة تأكيد إلى <strong>{pendingEmail}</strong>. افتحي الرابط في بريدك ثم
+              سجّلي الدخول.
+            </div>
+          )}
+
           <Tabs defaultValue={search.mode === "signup" ? "signup" : "signin"}>
             <TabsList className="grid w-full grid-cols-2 rounded-full">
               <TabsTrigger value="signin" className="rounded-full">
