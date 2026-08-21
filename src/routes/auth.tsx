@@ -2,7 +2,7 @@ import { createFileRoute, useRouter, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { z } from "zod";
 import { toast } from "sonner";
-import { HeartHandshake, Loader2 } from "lucide-react";
+import { HeartHandshake, Loader2, MailCheck } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable/index";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { useSession, safeRedirect } from "@/lib/auth";
+import { createUser, sendOtp, verifyOtp, setApiSession } from "@/lib/api-auth";
 
 const searchSchema = z.object({
   mode: z.enum(["signin", "signup"]).optional(),
@@ -35,28 +36,47 @@ const signInSchema = z.object({
   password: z.string().min(6, { message: "كلمة المرور ٦ أحرف على الأقل" }).max(72),
 });
 
-const signUpSchema = signInSchema.extend({
-  fullName: z.string().trim().min(3, { message: "اكتبي الاسم الكامل" }).max(100),
-  schoolName: z.string().trim().max(120).optional(),
-});
+const signUpSchema = z
+  .object({
+    fullName: z.string().trim().min(3, { message: "اكتبي الاسم الكامل" }).max(100),
+    username: z
+      .string()
+      .trim()
+      .min(3, { message: "اسم المستخدم ٣ أحرف على الأقل" })
+      .max(50)
+      .regex(/^[A-Za-z0-9._-]+$/, { message: "اسم المستخدم بأحرف إنجليزية وأرقام فقط" }),
+    email: z.string().trim().email({ message: "البريد الإلكتروني غير صحيح" }).max(255),
+    password: z.string().min(6, { message: "كلمة المرور ٦ أحرف على الأقل" }).max(72),
+    confirmPassword: z.string(),
+  })
+  .refine((v) => v.password === v.confirmPassword, {
+    message: "كلمتا المرور غير متطابقتين",
+    path: ["confirmPassword"],
+  });
 
 function AuthPage() {
   const search = Route.useSearch();
   const router = useRouter();
-  const { session, loading } = useSession();
+  const { authed, loading } = useSession();
   const [busy, setBusy] = useState(false);
-  const [pendingEmail, setPendingEmail] = useState<string | null>(null);
+  const [otpStage, setOtpStage] = useState<null | { email: string; username: string; fullName: string }>(null);
+  const [code, setCode] = useState("");
   const target = safeRedirect(search.redirect);
 
   useEffect(() => {
-    if (!loading && session) void router.navigate({ to: target, replace: true });
-  }, [loading, session, router, target]);
+    if (!loading && authed) void router.navigate({ to: target, replace: true });
+  }, [loading, authed, router, target]);
 
   async function handleSignIn(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
+    const identifier = String(fd.get("email") ?? "").trim();
+    if (identifier && !identifier.includes("@")) {
+      toast.error("يرجى إدخال البريد الإلكتروني المسجّل للدخول");
+      return;
+    }
     const parsed = signInSchema.safeParse({
-      email: fd.get("email"),
+      email: identifier,
       password: fd.get("password"),
     });
     if (!parsed.success) {
@@ -78,52 +98,80 @@ function AuthPage() {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
     const parsed = signUpSchema.safeParse({
+      fullName: fd.get("fullName"),
+      username: fd.get("username"),
       email: fd.get("email"),
       password: fd.get("password"),
-      fullName: fd.get("fullName"),
-      schoolName: fd.get("schoolName") || undefined,
+      confirmPassword: fd.get("confirmPassword"),
     });
     if (!parsed.success) {
       toast.error(parsed.error.issues[0]?.message ?? "بيانات غير صحيحة");
       return;
     }
+
     setBusy(true);
-    const { data, error } = await supabase.auth.signUp({
+    const created = await createUser({
+      username: parsed.data.username,
       email: parsed.data.email,
       password: parsed.data.password,
-      options: {
-        emailRedirectTo: `${window.location.origin}${target}`,
-        data: {
-          full_name: parsed.data.fullName,
-          school_name: parsed.data.schoolName ?? "",
-        },
-      },
+      fullName: parsed.data.fullName,
     });
+    if (!created.ok) {
+      setBusy(false);
+      toast.error(created.message ?? "تعذّر إنشاء الحساب");
+      return;
+    }
+
+    const sent = await sendOtp(parsed.data.email);
     setBusy(false);
-    if (error) {
-      const m = error.message.toLowerCase();
-      toast.error(
-        m.includes("already registered") || m.includes("already been registered")
-          ? "هذا البريد مسجّل مسبقًا"
-          : m.includes("weak") || m.includes("pwned")
-            ? "كلمة المرور ضعيفة أو مسربة سابقًا — اختاري كلمة مرور أقوى (أحرف وأرقام ورموز)"
-            : m.includes("invalid") && m.includes("email")
-              ? "البريد الإلكتروني غير مقبول، جرّبي بريدًا آخر"
-              : m.includes("rate")
-                ? "محاولات كثيرة، انتظري قليلًا ثم أعيدي المحاولة"
-                : `تعذّر إنشاء الحساب: ${error.message}`,
-      );
+    if (!sent.ok) {
+      toast.error(sent.message ?? "تم إنشاء الحساب لكن تعذّر إرسال رمز التحقق");
       return;
     }
-    if (!data.session) {
-      setPendingEmail(parsed.data.email);
-      toast.success("تم إنشاء الحساب — تحقّقي من بريدك لتأكيد الحساب");
-      return;
-    }
-    toast.success("تم إنشاء الحساب بنجاح");
-    void router.navigate({ to: target, replace: true });
+
+    setCode("");
+    setOtpStage({
+      email: parsed.data.email,
+      username: parsed.data.username,
+      fullName: parsed.data.fullName,
+    });
+    toast.success("تم إنشاء الحساب — أرسلنا رمز التحقق إلى بريدك");
   }
 
+  async function handleVerify(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!otpStage) return;
+    if (!/^\d{6}$/.test(code)) {
+      toast.error("أدخلي رمز التحقق المكوّن من ٦ أرقام");
+      return;
+    }
+    setBusy(true);
+    const result = await verifyOtp(otpStage.email, code);
+    setBusy(false);
+    if (!result.ok) {
+      toast.error(result.message ?? "رمز التحقق غير صحيح أو منتهي الصلاحية");
+      return;
+    }
+    setApiSession({
+      email: otpStage.email,
+      username: otpStage.username,
+      fullName: otpStage.fullName,
+    });
+    toast.success("تم تأكيد بريدك بنجاح 🎉");
+    void router.navigate({ to: "/dashboard", replace: true });
+  }
+
+  async function handleResend() {
+    if (!otpStage) return;
+    setBusy(true);
+    const sent = await sendOtp(otpStage.email);
+    setBusy(false);
+    if (!sent.ok) {
+      toast.error(sent.message ?? "تعذّر إعادة إرسال الرمز");
+      return;
+    }
+    toast.success("أعدنا إرسال رمز التحقق إلى بريدك");
+  }
 
   async function handleGoogle() {
     setBusy(true);
@@ -168,79 +216,126 @@ function AuthPage() {
             <h1 className="mt-3 text-3xl font-extrabold">سَند</h1>
           </div>
 
-          {pendingEmail && (
-            <div className="mb-6 rounded-2xl border border-primary/30 bg-primary/5 p-4 text-sm">
-              أرسلنا رسالة تأكيد إلى <strong>{pendingEmail}</strong>. افتحي الرابط في بريدك ثم
-              سجّلي الدخول.
+          {otpStage ? (
+            <div className="space-y-6">
+              <div className="text-center">
+                <MailCheck className="mx-auto size-10 text-primary" />
+                <h2 className="mt-3 text-2xl font-extrabold">تحقّقي من بريدك الإلكتروني</h2>
+                <p className="mt-2 text-sm text-muted-foreground">
+                  أرسلنا رمز تحقق من ٦ أرقام إلى <strong>{otpStage.email}</strong>
+                </p>
+              </div>
+
+              <form onSubmit={handleVerify} className="space-y-5">
+                <div className="space-y-2">
+                  <Label htmlFor="otp">رمز التحقق</Label>
+                  <Input
+                    id="otp"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={6}
+                    value={code}
+                    onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                    className="text-center text-2xl font-bold tracking-[0.5em]"
+                  />
+                </div>
+                <Button type="submit" className="w-full rounded-full" size="lg" disabled={busy}>
+                  {busy && <Loader2 className="size-4 animate-spin" />} تحقّق
+                </Button>
+              </form>
+
+              <div className="flex items-center justify-between text-sm">
+                <button
+                  type="button"
+                  onClick={() => void handleResend()}
+                  disabled={busy}
+                  className="font-semibold text-primary hover:underline disabled:opacity-50"
+                >
+                  إعادة إرسال الرمز
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOtpStage(null)}
+                  className="text-muted-foreground hover:underline"
+                >
+                  رجوع
+                </button>
+              </div>
             </div>
+          ) : (
+            <>
+              <Tabs defaultValue={search.mode === "signup" ? "signup" : "signin"}>
+                <TabsList className="grid w-full grid-cols-2 rounded-full">
+                  <TabsTrigger value="signin" className="rounded-full">
+                    تسجيل الدخول
+                  </TabsTrigger>
+                  <TabsTrigger value="signup" className="rounded-full">
+                    إنشاء حساب جديد
+                  </TabsTrigger>
+                </TabsList>
+
+                <TabsContent value="signin" className="mt-8">
+                  <form onSubmit={handleSignIn} className="space-y-5">
+                    <div className="space-y-2">
+                      <Label htmlFor="si-email">البريد الإلكتروني أو اسم المستخدم</Label>
+                      <Input id="si-email" name="email" autoComplete="username" />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="si-pass">كلمة المرور</Label>
+                      <Input id="si-pass" name="password" type="password" autoComplete="current-password" />
+                    </div>
+                    <Button type="submit" className="w-full rounded-full" size="lg" disabled={busy}>
+                      {busy && <Loader2 className="size-4 animate-spin" />} تسجيل الدخول
+                    </Button>
+                  </form>
+                </TabsContent>
+
+                <TabsContent value="signup" className="mt-8">
+                  <form onSubmit={handleSignUp} className="space-y-5">
+                    <div className="space-y-2">
+                      <Label htmlFor="su-name">الاسم الكامل</Label>
+                      <Input id="su-name" name="fullName" />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="su-username">اسم المستخدم</Label>
+                      <Input id="su-username" name="username" dir="ltr" autoComplete="username" />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="su-email">البريد الإلكتروني</Label>
+                      <Input id="su-email" name="email" type="email" dir="ltr" autoComplete="email" />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="su-pass">كلمة المرور</Label>
+                      <Input id="su-pass" name="password" type="password" autoComplete="new-password" />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="su-pass2">تأكيد كلمة المرور</Label>
+                      <Input id="su-pass2" name="confirmPassword" type="password" autoComplete="new-password" />
+                    </div>
+                    <Button type="submit" className="w-full rounded-full" size="lg" disabled={busy}>
+                      {busy && <Loader2 className="size-4 animate-spin" />} إنشاء الحساب
+                    </Button>
+                  </form>
+                </TabsContent>
+              </Tabs>
+
+              <div className="my-7 flex items-center gap-4 text-xs text-muted-foreground">
+                <span className="h-px flex-1 bg-border" />
+                أو
+                <span className="h-px flex-1 bg-border" />
+              </div>
+
+              <Button
+                variant="outline"
+                size="lg"
+                className="w-full rounded-full"
+                onClick={handleGoogle}
+                disabled={busy}
+              >
+                المتابعة باستخدام Google
+              </Button>
+            </>
           )}
-
-          <Tabs defaultValue={search.mode === "signup" ? "signup" : "signin"}>
-            <TabsList className="grid w-full grid-cols-2 rounded-full">
-              <TabsTrigger value="signin" className="rounded-full">
-                تسجيل الدخول
-              </TabsTrigger>
-              <TabsTrigger value="signup" className="rounded-full">
-                حساب جديد
-              </TabsTrigger>
-            </TabsList>
-
-            <TabsContent value="signin" className="mt-8">
-              <form onSubmit={handleSignIn} className="space-y-5">
-                <div className="space-y-2">
-                  <Label htmlFor="si-email">البريد الإلكتروني</Label>
-                  <Input id="si-email" name="email" type="email" autoComplete="email" placeholder="name@school.edu.sa" />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="si-pass">كلمة المرور</Label>
-                  <Input id="si-pass" name="password" type="password" autoComplete="current-password" placeholder="••••••••" />
-                </div>
-                <Button type="submit" className="w-full rounded-full" size="lg" disabled={busy}>
-                  {busy && <Loader2 className="size-4 animate-spin" />} دخول
-                </Button>
-              </form>
-            </TabsContent>
-
-            <TabsContent value="signup" className="mt-8">
-              <form onSubmit={handleSignUp} className="space-y-5">
-                <div className="space-y-2">
-                  <Label htmlFor="su-name">الاسم الكامل</Label>
-                  <Input id="su-name" name="fullName" />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="su-school">اسم المدرسة</Label>
-                  <Input id="su-school" name="schoolName" />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="su-email">البريد الإلكتروني</Label>
-                  <Input id="su-email" name="email" type="email" autoComplete="email" />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="su-pass">كلمة المرور</Label>
-                  <Input id="su-pass" name="password" type="password" autoComplete="new-password" />
-                </div>
-                <Button type="submit" className="w-full rounded-full" size="lg" disabled={busy}>
-                  {busy && <Loader2 className="size-4 animate-spin" />} إنشاء الحساب
-                </Button>
-              </form>
-            </TabsContent>
-          </Tabs>
-
-          <div className="my-7 flex items-center gap-4 text-xs text-muted-foreground">
-            <span className="h-px flex-1 bg-border" />
-            أو
-            <span className="h-px flex-1 bg-border" />
-          </div>
-
-          <Button
-            variant="outline"
-            size="lg"
-            className="w-full rounded-full"
-            onClick={handleGoogle}
-            disabled={busy}
-          >
-            المتابعة باستخدام Google
-          </Button>
         </div>
       </section>
     </main>
