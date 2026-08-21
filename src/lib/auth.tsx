@@ -70,7 +70,9 @@ export function useProfile(user: User | null) {
 export function useSignOut() {
   const router = useRouter();
   return async function signOut() {
+    setApiSession(null);
     await supabase.auth.signOut();
+
     await router.navigate({ to: "/auth", replace: true });
   };
 }
