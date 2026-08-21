@@ -95,21 +95,22 @@ function SidebarContent({ onNavigate }: { onNavigate?: (() => void) | undefined 
 }
 
 function AuthenticatedLayout() {
-  const { session, loading } = useSession();
+  const { authed, loading } = useSession();
   const router = useRouter();
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
-    if (!loading && !session) {
+    if (!loading && !authed) {
       void router.navigate({
         to: "/auth",
         search: { redirect: window.location.pathname },
         replace: true,
       });
     }
-  }, [loading, session, router]);
+  }, [loading, authed, router]);
 
-  if (loading || !session) {
+  if (loading || !authed) {
+
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
         <Loader2 className="size-8 animate-spin text-primary" />
