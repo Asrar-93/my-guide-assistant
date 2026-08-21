@@ -2,11 +2,13 @@ import { useEffect, useState } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { useRouter } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
+import { getApiSession, onApiSessionChange, setApiSession, type ApiSession } from "@/lib/api-auth";
 
 export type AppRole = "admin" | "counselor" | "viewer";
 
 export function useSession() {
   const [session, setSession] = useState<Session | null>(null);
+  const [apiSession, setApiSessionState] = useState<ApiSession | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -18,11 +20,23 @@ export function useSession() {
       setSession(data.session);
       setLoading(false);
     });
-    return () => sub.subscription.unsubscribe();
+    setApiSessionState(getApiSession());
+    const off = onApiSessionChange(setApiSessionState);
+    return () => {
+      sub.subscription.unsubscribe();
+      off();
+    };
   }, []);
 
-  return { session, user: session?.user ?? null, loading };
+  return {
+    session,
+    apiSession,
+    authed: Boolean(session) || Boolean(apiSession),
+    user: session?.user ?? null,
+    loading,
+  };
 }
+
 
 export function useProfile(user: User | null) {
   const [profile, setProfile] = useState<{
