@@ -1,24 +1,28 @@
-# Mentor Helper
+# سَند | منصة ومساعد التوجيه الطلابي
 
-سويت ويب سايت مساعد الموجه اعطيني كومنت عليه و التعديلات
+منصة رقمية لإدارة التوجيه والإرشاد الطلابي، تساعد الموجهين على إدارة الطلاب والبرامج والجلسات والتقارير والنماذج من خلال واجهة موحدة.
 
-This project was built with [Lovable](https://lovable.dev).
+## المميزات
 
-## Build with Lovable
+- إدارة الطلاب
+- إدارة البرامج
+- إدارة الجلسات
+- النماذج والاستبيانات
+- التقارير
+- لوحة تحكم للموجه
+- نظام صلاحيات للمستخدمين
+- تسجيل دخول آمن
 
-Continue developing this project in the [Lovable editor](https://lovable.dev/projects/19f949f6-d470-49a7-ad96-790fa32eaa66).
+## التقنيات
 
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: every change made in Lovable is committed straight to this repository.
-- **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
+- React
+- TypeScript
+- TanStack Start
+- Vite
+- Tailwind CSS
+- Supabase
+- Cloudflare Workers
 
-## Development
+## النشر
 
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
-
-```sh
-git clone <this-repository-url>
-cd <repository-name>
-npm i
-npm run dev
-```
+تم نشر التطبيق باستخدام Cloudflare Workers.
