@@ -7,6 +7,7 @@ import {
   Sparkles,
   FileText,
   BarChart3,
+  Settings,
   LogOut,
   Menu,
   HeartHandshake,
@@ -29,6 +30,7 @@ const nav = [
   { to: "/programs", label: "البرامج", icon: Sparkles },
   { to: "/forms", label: "النماذج الرسمية", icon: FileText },
   { to: "/reports", label: "التقارير", icon: BarChart3 },
+  { to: "/settings", label: "الإعدادات", icon: Settings },
 ] as const;
 
 function NavLinks({ onNavigate }: { onNavigate?: (() => void) | undefined }) {

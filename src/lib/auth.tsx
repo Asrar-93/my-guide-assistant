@@ -42,7 +42,9 @@ export function useProfile(user: User | null) {
   const [profile, setProfile] = useState<{
     full_name: string;
     username: string | null;
-    school_name: string;
+    region_name: string | null;
+    school_name: string | null;
+    principal_name: string | null;
   } | null>(null);
 
   useEffect(() => {
@@ -50,15 +52,31 @@ export function useProfile(user: User | null) {
       setProfile(null);
       return;
     }
+
     let active = true;
+
     supabase
       .from("profiles")
-      .select("full_name, username, school_name")
+      .select("*")
       .eq("id", user.id)
       .maybeSingle()
       .then(({ data }) => {
-        if (active) setProfile(data ?? null);
+        if (active) {
+          
+          setProfile(
+  data
+    ? {
+        full_name: data.full_name,
+        username: data.username,
+        region_name: (data as any).region_name ?? null,
+        school_name: data.school_name,
+        principal_name: data.principal_name ?? null,
+      }
+    : null
+);
+        }
       });
+
     return () => {
       active = false;
     };

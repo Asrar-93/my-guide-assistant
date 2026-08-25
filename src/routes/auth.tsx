@@ -4,13 +4,11 @@ import { z } from "zod";
 import { toast } from "sonner";
 import { HeartHandshake, Loader2, MailCheck } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { lovable } from "@/integrations/lovable/index";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { useSession, safeRedirect } from "@/lib/auth";
-import { createUser, sendOtp, verifyOtp, setApiSession } from "@/lib/api-auth";
 
 const searchSchema = z.object({
   mode: z.enum(["signin", "signup"]).optional(),
@@ -59,8 +57,9 @@ function AuthPage() {
   const router = useRouter();
   const { authed, loading } = useSession();
   const [busy, setBusy] = useState(false);
-  const [otpStage, setOtpStage] = useState<null | { email: string; username: string; fullName: string }>(null);
-  const [code, setCode] = useState("");
+  const [pendingEmail, setPendingEmail] = useState<string | null>(null);
+  const [resetMode, setResetMode] = useState(false);
+  const [resetSent, setResetSent] = useState(false);
   const target = safeRedirect(search.redirect);
 
   useEffect(() => {
@@ -87,9 +86,10 @@ function AuthPage() {
     const { error } = await supabase.auth.signInWithPassword(parsed.data);
     setBusy(false);
     if (error) {
-      toast.error("اسم المستخدم أو كلمة المرور غير صحيحة");
-      return;
-    }
+  console.error("Password reset error:", error);
+  toast.error(error.message);
+  return;
+}
     toast.success("أهلًا بكِ 👋");
     void router.navigate({ to: target, replace: true });
   }
@@ -110,81 +110,105 @@ function AuthPage() {
     }
 
     setBusy(true);
-    const created = await createUser({
-      username: parsed.data.username,
+    const { data, error } = await supabase.auth.signUp({
       email: parsed.data.email,
       password: parsed.data.password,
-      fullName: parsed.data.fullName,
+      options: {
+        data: {
+          full_name: parsed.data.fullName,
+          username: parsed.data.username,
+        },
+        emailRedirectTo: `${window.location.origin}/dashboard`,
+      },
     });
-    if (!created.ok) {
-      setBusy(false);
-      toast.error(created.message ?? "تعذّر إنشاء الحساب");
-      return;
-    }
-
-    const sent = await sendOtp(parsed.data.email);
     setBusy(false);
-    if (!sent.ok) {
-      toast.error(sent.message ?? "تم إنشاء الحساب لكن تعذّر إرسال رمز التحقق");
+
+    if (error) {
+      toast.error(
+        error.message.toLowerCase().includes("already registered") ||
+          error.message.toLowerCase().includes("already exists")
+          ? "هذا البريد الإلكتروني مسجّل من قبل"
+          : "تعذّر إنشاء الحساب، حاولي مرة أخرى",
+      );
       return;
     }
 
-    setCode("");
-    setOtpStage({
-      email: parsed.data.email,
-      username: parsed.data.username,
-      fullName: parsed.data.fullName,
-    });
-    toast.success("تم إنشاء الحساب — أرسلنا رمز التحقق إلى بريدك");
+    if (data.session) {
+      // Email confirmation is disabled on the project — user is signed in immediately.
+      toast.success("تم إنشاء الحساب بنجاح 🎉");
+      void router.navigate({ to: target, replace: true });
+      return;
+    }
+
+    // Email confirmation is required before the account can sign in.
+    setPendingEmail(parsed.data.email);
+    toast.success("تم إنشاء الحساب — أرسلنا رابط تفعيل إلى بريدك");
   }
 
-  async function handleVerify(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    if (!otpStage) return;
-    if (!/^\d{6}$/.test(code)) {
-      toast.error("أدخلي رمز التحقق المكوّن من ٦ أرقام");
-      return;
-    }
+  async function handleResendConfirmation() {
+    if (!pendingEmail) return;
     setBusy(true);
-    const result = await verifyOtp(otpStage.email, code);
-    setBusy(false);
-    if (!result.ok) {
-      toast.error(result.message ?? "رمز التحقق غير صحيح أو منتهي الصلاحية");
-      return;
-    }
-    setApiSession({
-      email: otpStage.email,
-      username: otpStage.username,
-      fullName: otpStage.fullName,
+    const { error } = await supabase.auth.resend({
+      type: "signup",
+      email: pendingEmail,
+      options: { emailRedirectTo: `${window.location.origin}/dashboard` },
     });
-    toast.success("تم تأكيد بريدك بنجاح 🎉");
-    void router.navigate({ to: "/dashboard", replace: true });
-  }
-
-  async function handleResend() {
-    if (!otpStage) return;
-    setBusy(true);
-    const sent = await sendOtp(otpStage.email);
     setBusy(false);
-    if (!sent.ok) {
-      toast.error(sent.message ?? "تعذّر إعادة إرسال الرمز");
+    if (error) {
+      toast.error("تعذّر إعادة إرسال رابط التفعيل");
       return;
     }
-    toast.success("أعدنا إرسال رمز التحقق إلى بريدك");
+    toast.success("أعدنا إرسال رابط التفعيل إلى بريدك");
+  }
+async function handleResetPassword(e: React.FormEvent<HTMLFormElement>) {
+  e.preventDefault();
+
+  const fd = new FormData(e.currentTarget);
+  const email = String(fd.get("resetEmail") ?? "").trim();
+
+  if (!email) {
+    toast.error("أدخلي بريدك الإلكتروني");
+    return;
   }
 
+  const parsed = z.string().email("البريد الإلكتروني غير صحيح").safeParse(email);
+
+  if (!parsed.success) {
+    toast.error(parsed.error.message);
+    return;
+  }
+
+  setBusy(true);
+
+  const { error } = await supabase.auth.resetPasswordForEmail(parsed.data, {
+    redirectTo: `${window.location.origin}/auth?mode=reset`,
+  });
+
+  setBusy(false);
+
+  if (error) {
+  console.error("Password reset error:", error);
+  toast.error(error.message);
+  return;
+}
+
+  setResetSent(true);
+  toast.success("تم إرسال رابط استعادة كلمة المرور إلى بريدك");
+}
   async function handleGoogle() {
     setBusy(true);
-    const result = await lovable.auth.signInWithOAuth("google", {
-      redirect_uri: window.location.origin,
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo: `${window.location.origin}/dashboard`,
+      },
     });
-    if (result.error) {
+    if (error) {
       setBusy(false);
       toast.error("تعذّر تسجيل الدخول عبر Google");
-      return;
     }
-    if (result.redirected) return;
-    void router.navigate({ to: target, replace: true });
+    // On success Supabase redirects the browser to Google automatically;
+    // no further action needed here.
   }
 
   return (
@@ -216,46 +240,88 @@ function AuthPage() {
             <h1 className="mt-3 text-3xl font-extrabold">سَند</h1>
           </div>
 
-          {otpStage ? (
-            <div className="space-y-6">
-              <div className="text-center">
-                <MailCheck className="mx-auto size-10 text-primary" />
-                <h2 className="mt-3 text-2xl font-extrabold">تحقّقي من بريدك الإلكتروني</h2>
-                <p className="mt-2 text-sm text-muted-foreground">
-                  أرسلنا رمز تحقق من ٦ أرقام إلى <strong>{otpStage.email}</strong>
-                </p>
-              </div>
+          {resetMode ? (
+  <div className="space-y-6">
+    <div className="text-center">
+      <h2 className="text-2xl font-extrabold">استعادة كلمة المرور</h2>
+      <p className="mt-2 text-sm text-muted-foreground">
+        أدخلي بريدك الإلكتروني وسنرسل لك رابطًا لإعادة تعيين كلمة المرور.
+      </p>
+    </div>
 
-              <form onSubmit={handleVerify} className="space-y-5">
-                <div className="space-y-2">
-                  <Label htmlFor="otp">رمز التحقق</Label>
-                  <Input
-                    id="otp"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    maxLength={6}
-                    value={code}
-                    onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                    className="text-center text-2xl font-bold tracking-[0.5em]"
-                  />
-                </div>
-                <Button type="submit" className="w-full rounded-full" size="lg" disabled={busy}>
-                  {busy && <Loader2 className="size-4 animate-spin" />} تحقّق
-                </Button>
-              </form>
+    {resetSent ? (
+      <div className="space-y-4 text-center">
+        <MailCheck className="mx-auto size-10 text-primary" />
+        <p className="text-sm">
+          إذا كان البريد مسجلًا لدينا، ستصلك رسالة تحتوي على رابط استعادة كلمة المرور.
+        </p>
 
-              <div className="flex items-center justify-between text-sm">
+        <button
+          type="button"
+          onClick={() => {
+            setResetMode(false);
+            setResetSent(false);
+          }}
+          className="font-semibold text-primary hover:underline"
+        >
+          العودة لتسجيل الدخول
+        </button>
+      </div>
+    ) : (
+      <form onSubmit={handleResetPassword} className="space-y-5">
+        <div className="space-y-2">
+          <Label htmlFor="reset-email">البريد الإلكتروني</Label>
+          <Input
+            id="reset-email"
+            name="resetEmail"
+            type="email"
+            dir="ltr"
+            autoComplete="email"
+            required
+          />
+        </div>
+
+        <Button
+          type="submit"
+          className="w-full rounded-full"
+          size="lg"
+          disabled={busy}
+        >
+          {busy && <Loader2 className="size-4 animate-spin" />}
+          إرسال رابط الاستعادة
+        </Button>
+
+        <button
+          type="button"
+          onClick={() => setResetMode(false)}
+          className="w-full text-sm text-muted-foreground hover:underline"
+        >
+          العودة لتسجيل الدخول
+        </button>
+      </form>
+    )}
+  </div>
+) : pendingEmail ? (
+            <div className="space-y-6 text-center">
+              <MailCheck className="mx-auto size-10 text-primary" />
+              <h2 className="mt-3 text-2xl font-extrabold">تحقّقي من بريدك الإلكتروني</h2>
+              <p className="mt-2 text-sm text-muted-foreground">
+                أرسلنا رابط تفعيل إلى <strong>{pendingEmail}</strong>. اضغطي على الرابط لتفعيل
+                حسابك، ثم ستدخلين تلقائيًا.
+              </p>
+
+              <div className="flex items-center justify-center gap-4 text-sm">
                 <button
                   type="button"
-                  onClick={() => void handleResend()}
+                  onClick={() => void handleResendConfirmation()}
                   disabled={busy}
                   className="font-semibold text-primary hover:underline disabled:opacity-50"
                 >
-                  إعادة إرسال الرمز
+                  إعادة إرسال الرابط
                 </button>
                 <button
                   type="button"
-                  onClick={() => setOtpStage(null)}
+                  onClick={() => setPendingEmail(null)}
                   className="text-muted-foreground hover:underline"
                 >
                   رجوع
@@ -277,13 +343,29 @@ function AuthPage() {
                 <TabsContent value="signin" className="mt-8">
                   <form onSubmit={handleSignIn} className="space-y-5">
                     <div className="space-y-2">
-                      <Label htmlFor="si-email">البريد الإلكتروني أو اسم المستخدم</Label>
+                      <Label htmlFor="si-email">البريد الإلكتروني</Label>
                       <Input id="si-email" name="email" autoComplete="username" />
                     </div>
                     <div className="space-y-2">
-                      <Label htmlFor="si-pass">كلمة المرور</Label>
-                      <Input id="si-pass" name="password" type="password" autoComplete="current-password" />
-                    </div>
+  <div className="flex items-center justify-between">
+    <Label htmlFor="si-pass">كلمة المرور</Label>
+
+    <button
+      type="button"
+      onClick={() => setResetMode(true)}
+      className="text-sm font-semibold text-primary hover:underline"
+    >
+      نسيتِ كلمة المرور؟
+    </button>
+  </div>
+
+  <Input
+    id="si-pass"
+    name="password"
+    type="password"
+    autoComplete="current-password"
+  />
+</div>
                     <Button type="submit" className="w-full rounded-full" size="lg" disabled={busy}>
                       {busy && <Loader2 className="size-4 animate-spin" />} تسجيل الدخول
                     </Button>

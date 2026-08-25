@@ -63,6 +63,7 @@ export type Database = {
           created_at: string
           full_name: string
           id: string
+          principal_name: string | null
           school_name: string
           updated_at: string
           username: string | null
@@ -71,6 +72,7 @@ export type Database = {
           created_at?: string
           full_name?: string
           id: string
+          principal_name?: string | null
           school_name?: string
           updated_at?: string
           username?: string | null
@@ -79,6 +81,7 @@ export type Database = {
           created_at?: string
           full_name?: string
           id?: string
+          principal_name?: string | null
           school_name?: string
           updated_at?: string
           username?: string | null
